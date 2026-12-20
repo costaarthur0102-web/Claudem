@@ -1,0 +1,44 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar o projeto
+        run: |
+          unzip -q "$(ls *.zip | head -n1)" -d src
+          echo "PROJECT_DIR=$(dirname "$(find src -name settings.gradle.kts | head -n1)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Testes (informativo, não bloqueia o APK)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle testDebugUnitTest --no-daemon
+        continue-on-error: true
+      - name: Compilar APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pool-aim-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publicar APK em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Pool Aim (latest build)
+          prerelease: true
+          files: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
